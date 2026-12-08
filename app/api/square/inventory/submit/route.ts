@@ -9,6 +9,11 @@ import {
 import { buildInventoryReportData } from "@/lib/inventory/reportData";
 import { sql } from "@/lib/db/client";
 import { sendInventoryReportEmail } from "@/lib/inventory/reportEmail";
+import {
+  isCountEntry,
+  MAX_ENTRIES_PER_SUBMISSION,
+} from "@/lib/inventory/entryValidation";
+import type { CountEntry } from "@/types/inventory";
 
 type InventorySubmissionItem = {
   productId: string;
@@ -20,6 +25,9 @@ type InventorySubmissionItem = {
 
 type InventorySubmitRequest = {
   items: InventorySubmissionItem[];
+  // Typed as unknown because it comes straight from the request body;
+  // it's validated with isCountEntry before use.
+  entries: unknown;
 };
 
 function isInventorySubmissionItem(
@@ -120,6 +128,31 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!Array.isArray(body.entries)) {
+      return NextResponse.json(
+        { error: "Request body must include an entries array." },
+        { status: 400 },
+      );
+    }
+
+    if (body.entries.length > MAX_ENTRIES_PER_SUBMISSION) {
+      return NextResponse.json(
+        { error: "Too many entries in one submission." },
+        { status: 400 },
+      );
+    }
+
+    // Reject the whole request if any entry is malformed. Silently dropping
+    // entries would produce a report that doesn't match what was counted.
+    if (!body.entries.every(isCountEntry)) {
+      return NextResponse.json(
+        { error: "One or more count entries are invalid." },
+        { status: 400 },
+      );
+    }
+
+    const entries: CountEntry[] = body.entries;
+
     const validItems = body.items.filter(isInventorySubmissionItem);
 
     const adjustmentItems = validItems.filter((item) => item.difference !== 0);
@@ -145,56 +178,76 @@ export async function POST(request: Request) {
 
     const submissionId = randomUUID();
 
-    await sql`
-  INSERT INTO inventory_submissions (
-    id,
-    submitted_at,
-    submitted_count
-  )
-  VALUES (
-    ${submissionId},
-    ${occurredAt},
-    ${adjustmentItems.length}
-  );
-`;
-
-    for (const item of validItems) {
-      await sql`
-    INSERT INTO inventory_submission_items (
-      id,
-      submission_id,
-      product_id,
-      product_name,
-      square_count,
-      physical_count,
-      difference,
-      label,
-      adjustment_quantity,
-      created_at
-    )
-    VALUES (
-      ${randomUUID()},
-      ${submissionId},
-      ${item.productId},
-      ${item.productName},
-      ${item.squareCount},
-      ${item.physicalCount},
-      ${item.difference},
-      ${getAdjustmentReason(item.difference)},
-      ${Math.abs(item.difference)},
-      ${occurredAt}
-    );
-  `;
-    }
-
-    await sql`
-      UPDATE inventory_entries
-      SET
-        submitted_at = ${occurredAt},
-        submission_id = ${submissionId}
-      WHERE submitted_at IS NULL
-        AND created_at <= ${occurredAt};
-    `;
+    // Save the submission, its line items, and exactly the count entries from
+    // this session in a single Postgres transaction: either every row is
+    // written or none are. Entries are only written here, at submit time, so
+    // nothing reaches the database until an admin submits.
+    await sql.transaction((txn) => [
+      txn`
+        INSERT INTO inventory_submissions (id, submitted_at, submitted_count)
+        VALUES (${submissionId}, ${occurredAt}, ${adjustmentItems.length});
+      `,
+      ...validItems.map(
+        (item) => txn`
+          INSERT INTO inventory_submission_items (
+            id,
+            submission_id,
+            product_id,
+            product_name,
+            square_count,
+            physical_count,
+            difference,
+            label,
+            adjustment_quantity,
+            created_at
+          )
+          VALUES (
+            ${randomUUID()},
+            ${submissionId},
+            ${item.productId},
+            ${item.productName},
+            ${item.squareCount},
+            ${item.physicalCount},
+            ${item.difference},
+            ${getAdjustmentReason(item.difference)},
+            ${Math.abs(item.difference)},
+            ${occurredAt}
+          );
+        `,
+      ),
+      ...entries.map(
+        (entry) => txn`
+          INSERT INTO inventory_entries (
+            id,
+            product_id,
+            product_name,
+            quantity,
+            raw_text,
+            source,
+            created_at,
+            submitted_at,
+            submission_id
+          )
+          VALUES (
+            ${entry.id},
+            ${entry.productId},
+            ${entry.productName},
+            ${entry.quantity},
+            ${entry.rawText},
+            ${entry.source},
+            ${entry.createdAt},
+            ${occurredAt},
+            ${submissionId}
+          )
+          -- Entries saved by the old add-count flow already exist: link them
+          -- to this submission instead of skipping them.
+          ON CONFLICT (id) DO UPDATE
+          SET submitted_at = EXCLUDED.submitted_at,
+              submission_id = EXCLUDED.submission_id
+          WHERE inventory_entries.submitted_at IS NULL;
+        `,
+      ),
+    ]);
 
     const reportData = await buildInventoryReportData({
       submissionId,

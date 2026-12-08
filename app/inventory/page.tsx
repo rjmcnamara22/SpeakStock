@@ -155,7 +155,6 @@ export default function InventoryPage() {
   const [productsError, setProductsError] = useState<string | null>(null);
   const [entries, setEntries] = useState<CountEntry[]>([]);
   const [hasLoadedEntries, setHasLoadedEntries] = useState(false);
-  const [isSavingEntry, setIsSavingEntry] = useState(false);
   const [historyItems, setHistoryItems] = useState<
     SquareInventoryHistoryItem[]
   >([]);
@@ -337,13 +336,9 @@ export default function InventoryPage() {
     setHasLoadedEntries(true);
   }, []);
 
-  async function handleAddEntry() {
-    if (isSavingEntry) {
-      return;
-    }
-
-    setIsSavingEntry(true);
-
+  // Entries live only in browser state (and localStorage) until an admin
+  // submits. Nothing is written to the database here, so this is synchronous.
+  function handleAddEntry() {
     try {
       setError(null);
       setVoiceError(null);
@@ -385,10 +380,7 @@ export default function InventoryPage() {
         createdAt: new Date().toISOString(),
       };
 
-      await saveInventoryEntry(newEntry);
-
       setEntries((currentEntries) => [...currentEntries, newEntry]);
-      void loadHistoricalEntries();
 
       const isCorrection = parsedCommand.quantity < 0;
 
@@ -407,16 +399,10 @@ export default function InventoryPage() {
       } else {
         setError("Something went wrong.");
       }
-    } finally {
-      setIsSavingEntry(false);
     }
   }
 
   function handleUndoLastEntry() {
-    if (isSavingEntry) {
-      return;
-    }
-
     const lastEntry = entries[entries.length - 1];
 
     if (!lastEntry) {
@@ -452,10 +438,6 @@ export default function InventoryPage() {
   }
 
   function handleDeleteEntry(entryId: string) {
-    if (isSavingEntry) {
-      return;
-    }
-
     const entryToDelete = entries.find((entry) => entry.id === entryId);
 
     if (!entryToDelete) {
@@ -483,10 +465,6 @@ export default function InventoryPage() {
   }
 
   function handleResetProduct(productId: string) {
-    if (isSavingEntry) {
-      return;
-    }
-
     setEntries((currentEntries) =>
       currentEntries.filter((entry) => entry.productId !== productId),
     );
@@ -495,10 +473,6 @@ export default function InventoryPage() {
   }
 
   function handleClearSession() {
-    if (isSavingEntry) {
-      return;
-    }
-
     setEntries([]);
     setError(null);
     setVoiceError(null);
@@ -573,6 +547,9 @@ export default function InventoryPage() {
             physicalCount: item.physicalCount,
             difference: item.difference,
           })),
+          // The session's count entries are saved to the database by the
+          // server only after Square accepts the adjustments.
+          entries,
         }),
       });
 
@@ -611,6 +588,7 @@ export default function InventoryPage() {
 
       await loadProducts();
       await loadInventoryHistory();
+      await loadHistoricalEntries();
     } catch (caughtError) {
       if (caughtError instanceof Error) {
         setError(caughtError.message);
@@ -677,28 +655,6 @@ export default function InventoryPage() {
     });
 
     setIsAdmin(false);
-  }
-
-  async function saveInventoryEntry(entry: CountEntry): Promise<void> {
-    const response = await fetch("/api/inventory/entries", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        id: entry.id,
-        productId: entry.productId,
-        productName: entry.productName,
-        quantity: entry.quantity,
-        rawText: entry.rawText,
-        source: entry.source,
-        createdAt: entry.createdAt,
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error("Failed to save inventory entry. Please try again.");
-    }
   }
 
   return (
@@ -829,12 +785,10 @@ export default function InventoryPage() {
 
             <button
               onClick={handleAddEntry}
-              disabled={
-                isLoadingProducts || products.length === 0 || isSavingEntry
-              }
+              disabled={isLoadingProducts || products.length === 0}
               className="min-h-12 rounded-lg bg-emerald-500 px-5 py-3 text-base font-semibold text-zinc-950 hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-zinc-700 disabled:text-zinc-400"
             >
-              {isSavingEntry ? "Saving..." : "Add Count"}
+              Add Count
             </button>
 
             <button
