@@ -10,11 +10,25 @@ function getSafeNextPath(): string {
   const searchParams = new URLSearchParams(window.location.search);
   const nextPath = searchParams.get("next");
 
-  if (!nextPath || !nextPath.startsWith("/")) {
+  if (!nextPath) {
     return "/inventory";
   }
 
-  return nextPath;
+  // Resolve the path against our own origin and only accept it if it stays
+  // on this site. A bare startsWith("/") check lets "//evil.com" through,
+  // because browsers read a leading "//" as "same protocol, other website"
+  // (and some treat "/\evil.com" the same way).
+  try {
+    const resolved = new URL(nextPath, window.location.origin);
+
+    if (resolved.origin !== window.location.origin) {
+      return "/inventory";
+    }
+
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return "/inventory";
+  }
 }
 
 export default function LoginPage() {

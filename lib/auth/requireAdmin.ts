@@ -1,14 +1,8 @@
 import { cookies } from "next/headers";
+import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
 
-export async function requireAdmin() {
-  const sessionSecret = process.env.SPEAKSTOCK_SESSION_SECRET;
-
-  if (!sessionSecret) {
-    return false;
-  }
-
+export async function requireAdmin(): Promise<boolean> {
   const cookieStore = await cookies();
-  const sessionCookie = cookieStore.get("speakstock_session");
 
-  return sessionCookie?.value === sessionSecret;
+  return verifySessionToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
 }

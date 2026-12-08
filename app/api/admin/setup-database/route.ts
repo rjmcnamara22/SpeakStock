@@ -55,6 +55,18 @@ export async function POST() {
       ON inventory_submission_items (submission_id);
     `;
 
+    await sql`
+      CREATE TABLE IF NOT EXISTS login_attempts (
+        ip TEXT NOT NULL,
+        attempted_at TIMESTAMPTZ NOT NULL
+      );
+    `;
+
+    await sql`
+      CREATE INDEX IF NOT EXISTS login_attempts_ip_attempted_at_idx
+      ON login_attempts (ip, attempted_at DESC);
+    `;
+
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Database setup error:", error);
