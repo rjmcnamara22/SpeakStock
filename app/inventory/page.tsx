@@ -17,8 +17,10 @@ import {
   buildSubmissionPreview,
   formatHistoricalEntryDate,
   formatHistoryDate,
+  formatDifference,
   formatSubmittedSessionDate,
   getAdjustmentActionText,
+  getDifferenceColorClass,
   getDifferenceLabel,
   getHistoryItemTitle,
   getProductCount,
@@ -156,6 +158,8 @@ export default function InventoryPage() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [undoMessage, setUndoMessage] = useState<string | null>(null);
   const [isReviewConfirmed, setIsReviewConfirmed] = useState(false);
+  // First tap on "Clear Session" arms it; the second tap actually clears.
+  const [isConfirmingClear, setIsConfirmingClear] = useState(false);
   const [submissionPreview, setSubmissionPreview] = useState<
     InventorySubmissionPreview[] | null
   >(null);
@@ -190,21 +194,26 @@ export default function InventoryPage() {
     .size;
   const pendingAdjustmentCount = discrepancyRows.length;
 
+  // shortLabel is shown on phones, where four stats sit in one narrow row.
   const sessionStats = [
     {
       label: "Products Loaded",
+      shortLabel: "Products",
       value: products.length,
     },
     {
       label: "Entries Added",
+      shortLabel: "Entries",
       value: entries.length,
     },
     {
       label: "Items Counted",
+      shortLabel: "Counted",
       value: countedItemCount,
     },
     {
       label: "Adjustments Pending",
+      shortLabel: "Pending",
       value: pendingAdjustmentCount,
     },
   ];
@@ -484,6 +493,7 @@ export default function InventoryPage() {
   }
 
   function handleClearSession() {
+    setIsConfirmingClear(false);
     setEntries([]);
     setError(null);
     setVoiceError(null);
@@ -673,21 +683,23 @@ export default function InventoryPage() {
 
   return (
     <main className="min-h-screen bg-zinc-950 px-3 py-4 text-zinc-100 sm:px-6 sm:py-8">
-      <div className="mx-auto max-w-6xl space-y-8">
+      <div className="mx-auto max-w-6xl space-y-4 sm:space-y-8">
         <section>
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <p className="text-sm font-semibold uppercase tracking-wide text-emerald-400">
+          {/* Title and login stay on one row at every width. */}
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wide text-emerald-400 sm:text-sm">
                 SpeakStock
               </p>
-              <h1 className="mt-2 text-3xl font-bold">
+              <h1 className="mt-1 text-xl font-bold sm:mt-2 sm:text-3xl">
                 Inventory Reconciliation
               </h1>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex shrink-0 items-center gap-3">
+              {/* On phones the status line below already says which mode. */}
               <span
-                className={`rounded-full border px-3 py-1 text-xs font-semibold ${
+                className={`hidden rounded-full border px-3 py-1 text-xs font-semibold sm:inline-block ${
                   isAdmin
                     ? "border-emerald-800 bg-emerald-950 text-emerald-300"
                     : "border-zinc-700 bg-zinc-900 text-zinc-400"
@@ -713,53 +725,49 @@ export default function InventoryPage() {
               )}
             </div>
           </div>
-          <p className="mt-2 max-w-2xl text-zinc-400">
+          <p className="mt-2 hidden max-w-2xl text-zinc-400 sm:block">
             Voice-assisted inventory counting with Square-backed product
             matching and adjustment review. Type a count like{" "}
             <span className="font-semibold text-zinc-200">Miller Lite 48</span>.
           </p>
 
-          <div
-            className={`mt-4 rounded-lg border px-4 py-3 text-sm ${
+          {/* One status line replaces the separate mode and product banners. */}
+          <p
+            className={`mt-3 rounded-lg border px-3 py-2 text-sm sm:mt-4 sm:px-4 sm:py-3 ${
               isAdmin
                 ? "border-emerald-900 bg-emerald-950 text-emerald-200"
                 : "border-zinc-800 bg-zinc-900 text-zinc-300"
             }`}
           >
             {isAdmin
-              ? "Admin Mode: Square inventory adjustments are enabled."
-              : "Public View: You can count and review inventory, but Square adjustments require admin login."}
-          </div>
-
-          {isLoadingProducts && (
-            <p className="mt-4 rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-3 text-sm text-zinc-300">
-              Loading products from Square...
-            </p>
-          )}
+              ? "Admin mode: Square adjustments are enabled."
+              : "Public view: count and review freely. Submitting to Square requires admin login."}{" "}
+            <span className="text-zinc-500">
+              ·{" "}
+              {isLoadingProducts
+                ? "Loading products from Square..."
+                : `${products.length} product${products.length === 1 ? "" : "s"} loaded`}
+            </span>
+          </p>
 
           {productsError && (
-            <p className="mt-4 rounded-lg border border-red-900 bg-red-950 px-4 py-3 text-sm text-red-200">
+            <p className="mt-3 rounded-lg border border-red-900 bg-red-950 px-3 py-2 text-sm text-red-200 sm:px-4 sm:py-3">
               {productsError}
             </p>
           )}
 
-          {!isLoadingProducts && !productsError && (
-            <p className="mt-4 rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-3 text-sm text-zinc-300">
-              Loaded {products.length} product{products.length === 1 ? "" : "s"}{" "}
-              from Square.
-            </p>
-          )}
-
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Four compact stats in one row on phones, cards on larger screens. */}
+          <div className="mt-3 grid grid-cols-4 gap-2 sm:mt-4 sm:gap-3">
             {sessionStats.map((stat) => (
               <div
                 key={stat.label}
-                className="rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3"
+                className="rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-2 text-center sm:rounded-xl sm:px-4 sm:py-3 sm:text-left"
               >
-                <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-                  {stat.label}
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500 sm:text-xs">
+                  <span className="sm:hidden">{stat.shortLabel}</span>
+                  <span className="hidden sm:inline">{stat.label}</span>
                 </p>
-                <p className="mt-2 text-2xl font-bold text-zinc-100">
+                <p className="mt-1 text-xl font-bold text-zinc-100 sm:mt-2 sm:text-2xl">
                   {stat.value}
                 </p>
               </div>
@@ -767,7 +775,7 @@ export default function InventoryPage() {
           </div>
         </section>
 
-        <section className="sticky top-0 z-10 rounded-xl border border-zinc-800 bg-zinc-900/95 p-4 backdrop-blur sm:p-5">
+        <section className="sticky top-0 z-10 rounded-xl border border-zinc-800 bg-zinc-900/95 p-3 backdrop-blur sm:p-5">
           <div className="flex items-center gap-2">
             <label
               htmlFor="inventory-command"
@@ -783,7 +791,9 @@ export default function InventoryPage() {
             )}
           </div>
 
-          <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+          {/* Phones: input on its own row, three buttons in a row below.
+              sm and up: everything on one row. */}
+          <div className="mt-2 flex flex-col gap-2 sm:mt-3 sm:flex-row sm:gap-3">
             <input
               id="inventory-command"
               value={command}
@@ -794,55 +804,72 @@ export default function InventoryPage() {
                 }
               }}
               placeholder="Miller Lite 48"
-              className="min-h-12 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-base text-zinc-100 outline-none focus:border-emerald-500"
+              // Phone keyboards' autocorrect tends to "fix" product names.
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              enterKeyHint="done"
+              className="min-h-12 rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-base text-zinc-100 outline-none focus:border-emerald-500 sm:flex-1"
             />
 
-            <button
-              onClick={handleStartVoiceInput}
-              disabled={isListening}
-              className="min-h-12 rounded-lg border border-emerald-700 px-5 py-3 text-base font-semibold text-emerald-300 hover:bg-emerald-950 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isListening ? "Listening..." : "Use Voice"}
-            </button>
+            <div className="grid grid-cols-[1fr_1.4fr_1fr] gap-2 sm:flex sm:gap-3">
+              <button
+                onClick={handleStartVoiceInput}
+                disabled={isListening}
+                className="min-h-11 rounded-lg border border-emerald-700 px-3 py-2 text-sm font-semibold text-emerald-300 hover:bg-emerald-950 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-12 sm:px-5 sm:text-base"
+              >
+                {isListening ? (
+                  "Listening..."
+                ) : (
+                  <>
+                    <span className="sm:hidden">Voice</span>
+                    <span className="hidden sm:inline">Use Voice</span>
+                  </>
+                )}
+              </button>
 
-            <button
-              onClick={handleAddEntry}
-              disabled={isLoadingProducts || products.length === 0}
-              className="min-h-12 rounded-lg bg-emerald-500 px-5 py-3 text-base font-semibold text-zinc-950 hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-zinc-700 disabled:text-zinc-400"
-            >
-              Add Count
-            </button>
+              <button
+                onClick={handleAddEntry}
+                disabled={isLoadingProducts || products.length === 0}
+                className="min-h-11 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-zinc-700 disabled:text-zinc-400 sm:min-h-12 sm:px-5 sm:text-base"
+              >
+                Add Count
+              </button>
 
-            <button
-              onClick={handleUndoLastEntry}
-              disabled={entries.length === 0}
-              className="min-h-12 rounded-lg border border-zinc-700 px-5 py-3 text-base font-semibold text-zinc-200 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Undo Last
-            </button>
-
-            {undoMessage && (
-              <p className="mt-3 rounded-lg border border-emerald-900 bg-emerald-950 px-4 py-3 text-sm text-emerald-200">
-                {undoMessage}
-              </p>
-            )}
+              <button
+                onClick={handleUndoLastEntry}
+                disabled={entries.length === 0}
+                className="min-h-11 rounded-lg border border-zinc-700 px-3 py-2 text-sm font-semibold text-zinc-200 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-12 sm:px-5 sm:text-base"
+              >
+                <span className="sm:hidden">Undo</span>
+                <span className="hidden sm:inline">Undo Last</span>
+              </button>
+            </div>
           </div>
 
           {error && (
-            <p className="mt-3 rounded-lg border border-red-900 bg-red-950 px-4 py-3 text-sm text-red-200">
+            <p className="mt-2 rounded-lg border border-red-900 bg-red-950 px-3 py-2 text-sm text-red-200 sm:mt-3 sm:px-4 sm:py-3">
               {error}
             </p>
           )}
 
           {voiceError && (
-            <p className="mt-3 rounded-lg border border-yellow-900 bg-yellow-950 px-4 py-3 text-sm text-yellow-200">
+            <p className="mt-2 rounded-lg border border-yellow-900 bg-yellow-950 px-3 py-2 text-sm text-yellow-200 sm:mt-3 sm:px-4 sm:py-3">
               {voiceError}
             </p>
           )}
 
           {successMessage && (
-            <p className="mt-3 rounded-lg border border-emerald-900 bg-emerald-950 px-4 py-3 text-sm text-emerald-200">
+            <p className="mt-2 rounded-lg border border-emerald-900 bg-emerald-950 px-3 py-2 text-sm text-emerald-200 sm:mt-3 sm:px-4 sm:py-3">
               {successMessage}
+            </p>
+          )}
+
+          {/* Moved out of the button row, where it squeezed the buttons. */}
+          {undoMessage && (
+            <p className="mt-2 rounded-lg border border-emerald-900 bg-emerald-950 px-3 py-2 text-sm text-emerald-200 sm:mt-3 sm:px-4 sm:py-3">
+              {undoMessage}
             </p>
           )}
         </section>
@@ -852,52 +879,70 @@ export default function InventoryPage() {
           description="Current local count compared with Square inventory."
           defaultOpen
         >
-          <div className="flex items-center justify-between gap-4">
-            <button
-              onClick={handleClearSession}
-              disabled={entries.length === 0}
-              className="rounded-lg border border-zinc-700 px-4 py-2 text-sm font-semibold text-zinc-300 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Clear Session
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Also checking entries.length means the confirm step can't
+                linger if entries are emptied some other way (e.g. Undo). */}
+            {isConfirmingClear && entries.length > 0 ? (
+              <>
+                {/* Cancel goes where "Clear Session" was, so an accidental
+                    double-tap lands on Cancel, not on the destructive button. */}
+                <button
+                  onClick={() => setIsConfirmingClear(false)}
+                  className="rounded-lg border border-zinc-700 px-4 py-2 text-sm font-semibold text-zinc-300 hover:bg-zinc-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleClearSession}
+                  className="rounded-lg bg-red-500 px-4 py-2 text-sm font-semibold text-white hover:bg-red-400"
+                >
+                  Clear all {entries.length} entr
+                  {entries.length === 1 ? "y" : "ies"}
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={() => setIsConfirmingClear(true)}
+                disabled={entries.length === 0}
+                className="rounded-lg border border-zinc-700 px-4 py-2 text-sm font-semibold text-zinc-300 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Clear Session
+              </button>
+            )}
           </div>
 
-          <div className="mt-4 space-y-3 sm:hidden">
+          {/* Phones: one compact card per counted product. */}
+          <div className="mt-4 space-y-2 sm:hidden">
             {summaryRows.map((row) => (
               <article
                 key={row.productId}
-                className="rounded-lg border border-zinc-800 bg-zinc-950 p-4"
+                className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950 p-3"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="font-semibold text-zinc-100">
-                      {row.productName}
-                    </h3>
-                    <p className="mt-1 text-sm text-zinc-400">
-                      Square: {row.squareCount} · Counted: {row.localCount}
-                    </p>
-                  </div>
-
-                  <p
-                    className={`text-lg font-bold ${
-                      row.difference === 0
-                        ? "text-zinc-400"
-                        : row.difference > 0
-                          ? "text-emerald-400"
-                          : "text-red-400"
-                    }`}
-                  >
-                    {row.difference > 0 ? `+${row.difference}` : row.difference}
+                <div className="min-w-0">
+                  <h3 className="font-semibold text-zinc-100">
+                    {row.productName}
+                  </h3>
+                  <p className="mt-1 text-sm text-zinc-400">
+                    Square {row.squareCount} · Counted {row.localCount}
                   </p>
                 </div>
 
-                <button
-                  onClick={() => handleResetProduct(row.productId)}
-                  disabled={row.localCount === 0}
-                  className="mt-3 w-full rounded-md border border-zinc-700 px-3 py-2 text-sm font-semibold text-zinc-300 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  Reset Count
-                </button>
+                <div className="flex shrink-0 items-center gap-3">
+                  <p
+                    className={`text-lg font-bold ${getDifferenceColorClass(row.difference)}`}
+                  >
+                    {formatDifference(row.difference)}
+                  </p>
+
+                  <button
+                    onClick={() => handleResetProduct(row.productId)}
+                    disabled={row.localCount === 0}
+                    aria-label={`Reset count for ${row.productName}`}
+                    className="rounded-md border border-zinc-700 px-3 py-2 text-xs font-semibold text-zinc-300 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Reset
+                  </button>
+                </div>
               </article>
             ))}
           </div>
@@ -1022,7 +1067,7 @@ export default function InventoryPage() {
           </section>
         )}
 
-        <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5">
+        <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4 sm:p-5">
           <h2 className="text-xl font-semibold">Differences to Review</h2>
 
           {discrepancyRows.length === 0 ? (
@@ -1031,55 +1076,87 @@ export default function InventoryPage() {
               Square correction.
             </p>
           ) : (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-zinc-800 text-zinc-400">
-                    <th className="py-3 pr-4">Product</th>
-                    <th className="py-3 pr-4 text-right">Square</th>
-                    <th className="py-3 pr-4 text-right">Physical Count</th>
-                    <th className="py-3 pr-4 text-right">Difference</th>
-                    <th className="py-3 pr-4 text-right">Label</th>
-                    <th className="py-3 pr-4 text-right">Square Adjustment</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {discrepancyRows.map((row) => (
-                    <tr
-                      key={row.productId}
-                      className="border-b border-zinc-800"
-                    >
-                      <td className="py-3 pr-4 font-medium">
+            <>
+              {/* Phones: one card per product instead of a 6-column table. */}
+              <div className="mt-4 space-y-2 sm:hidden">
+                {discrepancyRows.map((row) => (
+                  <article
+                    key={row.productId}
+                    className="flex items-start justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950 p-3"
+                  >
+                    <div className="min-w-0">
+                      <h3 className="font-semibold text-zinc-100">
                         {row.productName}
-                      </td>
-                      <td className="py-3 pr-4 text-right">
-                        {row.squareCount}
-                      </td>
-                      <td className="py-3 pr-4 text-right">{row.localCount}</td>
-                      <td
-                        className={`py-3 pr-4 text-right font-semibold ${
-                          row.difference > 0
-                            ? "text-emerald-400"
-                            : "text-red-400"
-                        }`}
+                      </h3>
+                      <p className="mt-1 text-sm text-zinc-400">
+                        Square {row.squareCount} → Counted {row.localCount}
+                      </p>
+                    </div>
+
+                    <div className="shrink-0 text-right">
+                      <p
+                        className={`text-lg font-bold ${getDifferenceColorClass(row.difference)}`}
                       >
-                        {row.difference > 0
-                          ? `+${row.difference}`
-                          : row.difference}
-                      </td>
-
-                      <td className="py-3 pr-4 text-right text-zinc-300">
+                        {formatDifference(row.difference)}
+                      </p>
+                      <p className="text-xs text-zinc-400">
                         {getDifferenceLabel(row.difference)}
-                      </td>
+                      </p>
+                    </div>
+                  </article>
+                ))}
+              </div>
 
-                      <td className="py-3 pr-4 text-right text-zinc-300">
-                        {getAdjustmentActionText(row.difference)}
-                      </td>
+              <div className="mt-4 hidden overflow-x-auto sm:block">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-zinc-800 text-zinc-400">
+                      <th className="py-3 pr-4">Product</th>
+                      <th className="py-3 pr-4 text-right">Square</th>
+                      <th className="py-3 pr-4 text-right">Physical Count</th>
+                      <th className="py-3 pr-4 text-right">Difference</th>
+                      <th className="py-3 pr-4 text-right">Label</th>
+                      <th className="py-3 pr-4 text-right">Square Adjustment</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {discrepancyRows.map((row) => (
+                      <tr
+                        key={row.productId}
+                        className="border-b border-zinc-800"
+                      >
+                        <td className="py-3 pr-4 font-medium">
+                          {row.productName}
+                        </td>
+                        <td className="py-3 pr-4 text-right">
+                          {row.squareCount}
+                        </td>
+                        <td className="py-3 pr-4 text-right">{row.localCount}</td>
+                        <td
+                          className={`py-3 pr-4 text-right font-semibold ${
+                            row.difference > 0
+                              ? "text-emerald-400"
+                              : "text-red-400"
+                          }`}
+                        >
+                          {row.difference > 0
+                            ? `+${row.difference}`
+                            : row.difference}
+                        </td>
+
+                        <td className="py-3 pr-4 text-right text-zinc-300">
+                          {getDifferenceLabel(row.difference)}
+                        </td>
+
+                        <td className="py-3 pr-4 text-right text-zinc-300">
+                          {getAdjustmentActionText(row.difference)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
 
           <div className="mt-5 space-y-4">
@@ -1290,43 +1367,74 @@ export default function InventoryPage() {
               No count entries added yet.
             </p>
           ) : (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-zinc-800 text-zinc-400">
-                    <th className="py-3 pr-4">Product</th>
-                    <th className="py-3 pr-4 text-right">Quantity</th>
-                    <th className="py-3 pr-4">Raw Input</th>
-                    <th className="py-3 pr-4">Source</th>
-                    <th className="py-3 pr-4 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...entries].reverse().map((entry) => (
-                    <tr key={entry.id} className="border-b border-zinc-800">
-                      <td className="py-3 pr-4 font-medium">
-                        {entry.productName}
-                      </td>
-                      <td className="py-3 pr-4 text-right">{entry.quantity}</td>
-                      <td className="py-3 pr-4 text-zinc-400">
-                        {entry.rawText}
-                      </td>
-                      <td className="py-3 pr-4 text-zinc-400">
-                        {entry.source}
-                      </td>
-                      <td className="py-3 pr-4 text-right">
-                        <button
-                          onClick={() => handleDeleteEntry(entry.id)}
-                          className="rounded-md border border-red-900 px-3 py-1 text-xs font-semibold text-red-300 hover:bg-red-950"
-                        >
-                          Delete
-                        </button>
-                      </td>
+            <>
+              {/* Phones: compact rows, newest first, same as the table. */}
+              <ul className="mt-4 divide-y divide-zinc-800 rounded-lg border border-zinc-800 bg-zinc-950 sm:hidden">
+                {[...entries].reverse().map((entry) => (
+                  <li
+                    key={entry.id}
+                    className="flex items-center justify-between gap-3 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-zinc-100">
+                        {entry.productName}{" "}
+                        <span className="text-zinc-400">
+                          {formatDifference(entry.quantity)}
+                        </span>
+                      </p>
+                      <p className="truncate text-xs text-zinc-500">
+                        &ldquo;{entry.rawText}&rdquo; · {entry.source}
+                      </p>
+                    </div>
+
+                    <button
+                      onClick={() => handleDeleteEntry(entry.id)}
+                      className="shrink-0 rounded-md border border-red-900 px-3 py-2 text-xs font-semibold text-red-300 hover:bg-red-950"
+                    >
+                      Delete
+                    </button>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-4 hidden overflow-x-auto sm:block">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-zinc-800 text-zinc-400">
+                      <th className="py-3 pr-4">Product</th>
+                      <th className="py-3 pr-4 text-right">Quantity</th>
+                      <th className="py-3 pr-4">Raw Input</th>
+                      <th className="py-3 pr-4">Source</th>
+                      <th className="py-3 pr-4 text-right">Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {[...entries].reverse().map((entry) => (
+                      <tr key={entry.id} className="border-b border-zinc-800">
+                        <td className="py-3 pr-4 font-medium">
+                          {entry.productName}
+                        </td>
+                        <td className="py-3 pr-4 text-right">{entry.quantity}</td>
+                        <td className="py-3 pr-4 text-zinc-400">
+                          {entry.rawText}
+                        </td>
+                        <td className="py-3 pr-4 text-zinc-400">
+                          {entry.source}
+                        </td>
+                        <td className="py-3 pr-4 text-right">
+                          <button
+                            onClick={() => handleDeleteEntry(entry.id)}
+                            className="rounded-md border border-red-900 px-3 py-1 text-xs font-semibold text-red-300 hover:bg-red-950"
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </CollapsibleSection>
 
