@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
 
 const protectedRoutes = ["/api/square/inventory/submit", "/api/admin"];
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   const isProtectedRoute = protectedRoutes.some((route) =>
@@ -13,10 +14,9 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const sessionSecret = process.env.SPEAKSTOCK_SESSION_SECRET;
-  const sessionCookie = request.cookies.get("speakstock_session");
+  const sessionToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
 
-  if (sessionSecret && sessionCookie?.value === sessionSecret) {
+  if (await verifySessionToken(sessionToken)) {
     return NextResponse.next();
   }
 
