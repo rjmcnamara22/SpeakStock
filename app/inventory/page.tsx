@@ -139,6 +139,16 @@ function CollapsibleSection({
 
 export default function InventoryPage() {
   const [command, setCommand] = useState("");
+  // The last text produced by speech recognition. We don't store "source"
+  // directly; it's derived below by comparing this to the current input.
+  const [voiceTranscript, setVoiceTranscript] = useState<string | null>(null);
+  // Derived state: if the input still holds exactly what voice produced, the
+  // entry came from voice. Any hand edit makes them differ, so it becomes
+  // "typed" with no extra bookkeeping in onChange.
+  const commandSource: CountEntry["source"] =
+    voiceTranscript !== null && command === voiceTranscript
+      ? "voice"
+      : "typed";
   const [error, setError] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isListening, setIsListening] = useState(false);
@@ -376,7 +386,7 @@ export default function InventoryPage() {
         productName: matchedProduct.product.name,
         quantity: parsedCommand.quantity,
         rawText: parsedCommand.rawText,
-        source: "typed",
+        source: commandSource,
         createdAt: new Date().toISOString(),
       };
 
@@ -393,6 +403,7 @@ export default function InventoryPage() {
       );
 
       setCommand("");
+      setVoiceTranscript(null);
     } catch (caughtError) {
       if (caughtError instanceof Error) {
         setError(caughtError.message);
@@ -643,7 +654,10 @@ export default function InventoryPage() {
         return;
       }
 
-      setCommand(transcript.trim());
+      const trimmedTranscript = transcript.trim();
+
+      setCommand(trimmedTranscript);
+      setVoiceTranscript(trimmedTranscript);
     };
 
     recognition.start();
@@ -754,12 +768,20 @@ export default function InventoryPage() {
         </section>
 
         <section className="sticky top-0 z-10 rounded-xl border border-zinc-800 bg-zinc-900/95 p-4 backdrop-blur sm:p-5">
-          <label
-            htmlFor="inventory-command"
-            className="block text-sm font-medium text-zinc-300"
-          >
-            Count entry
-          </label>
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="inventory-command"
+              className="block text-sm font-medium text-zinc-300"
+            >
+              Count entry
+            </label>
+
+            {commandSource === "voice" && (
+              <span className="rounded-full border border-emerald-800 bg-emerald-950 px-2 py-0.5 text-xs font-semibold text-emerald-300">
+                From voice
+              </span>
+            )}
+          </div>
 
           <div className="mt-3 flex flex-col gap-3 sm:flex-row">
             <input
