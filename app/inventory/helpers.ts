@@ -54,6 +54,18 @@ export function getDifferenceLabel(difference: number): string {
   return "No correction";
 }
 
+/** "+5", "-3" or "0": differences always show their sign. */
+export function formatDifference(difference: number): string {
+  return difference > 0 ? `+${difference}` : `${difference}`;
+}
+
+/** Tailwind text color for a difference: green up, red down, gray none. */
+export function getDifferenceColorClass(difference: number): string {
+  if (difference > 0) return "text-emerald-400";
+  if (difference < 0) return "text-red-400";
+  return "text-zinc-400";
+}
+
 export function getAdjustmentActionText(difference: number): string {
   if (difference < 0) {
     return `Apply ${difference} as Lost`;

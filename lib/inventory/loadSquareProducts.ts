@@ -39,6 +39,25 @@ type SquareCatalogItemLike = {
   };
 };
 
+// Per-location settings on a variation. Square's dashboard can store
+// "track stock" here instead of (or in addition to) the top-level flag.
+type SquareVariationLocationOverrideLike = {
+  locationId?: string | null;
+  location_id?: string | null;
+  trackInventory?: boolean | null;
+  track_inventory?: boolean | null;
+};
+
+type SquareVariationDataLike = {
+  name?: string;
+  trackInventory?: boolean;
+  track_inventory?: boolean;
+  sellable?: boolean;
+  stockable?: boolean;
+  locationOverrides?: SquareVariationLocationOverrideLike[] | null;
+  location_overrides?: SquareVariationLocationOverrideLike[] | null;
+};
+
 type SquareCatalogVariationLike = {
   id?: string;
   type?: string;
@@ -48,20 +67,8 @@ type SquareCatalogVariationLike = {
   present_at_all_locations?: boolean;
   absentAtLocationIds?: string[];
   absent_at_location_ids?: string[];
-  itemVariationData?: {
-    name?: string;
-    trackInventory?: boolean;
-    track_inventory?: boolean;
-    sellable?: boolean;
-    stockable?: boolean;
-  };
-  item_variation_data?: {
-    name?: string;
-    trackInventory?: boolean;
-    track_inventory?: boolean;
-    sellable?: boolean;
-    stockable?: boolean;
-  };
+  itemVariationData?: SquareVariationDataLike;
+  item_variation_data?: SquareVariationDataLike;
 };
 
 type InventoryCountLike = {
@@ -240,14 +247,35 @@ function isArchivedItem(
   return itemData?.isArchived === true || itemData?.is_archived === true;
 }
 
-function isVariationStockTracked(
-  variationData:
-    | {
-        trackInventory?: boolean;
-        track_inventory?: boolean;
-      }
-    | undefined,
+/**
+ * A variation counts as stock-tracked if its override for our location says
+ * so; otherwise fall back to the top-level flag. The per-location value wins
+ * because that's what Square's own dashboard shows, and it respects an owner
+ * turning tracking off at this location.
+ *
+ * Exported for testing; locationId defaults to SQUARE_LOCATION_ID.
+ */
+export function isVariationStockTracked(
+  variationData: SquareVariationDataLike | undefined,
+  locationId: string | undefined = process.env.SQUARE_LOCATION_ID,
 ): boolean {
+  if (locationId) {
+    const overrides =
+      variationData?.locationOverrides ?? variationData?.location_overrides ?? [];
+
+    const override = overrides.find(
+      (candidate) =>
+        (candidate.locationId ?? candidate.location_id) === locationId,
+    );
+
+    const overrideValue =
+      override?.trackInventory ?? override?.track_inventory;
+
+    if (typeof overrideValue === "boolean") {
+      return overrideValue;
+    }
+  }
+
   return (
     variationData?.trackInventory === true ||
     variationData?.track_inventory === true
